@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Forza Dash">
+<meta name="theme-color" content="#0a0c0f">
+<title>Forza 350 Dash</title>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}*,*::before,*::after{box-sizing:border-box}body{margin:0;font-size:14px}[hidden]{display:none!important}</style>
+</head>
+<body>
+<style>
+/* Layout: one-screen race dash. Portrait = shift lights, RPM arc, O2 panel, sensor tiles, actions.
+   Landscape = gauge left, O2 + tiles right. Dark-first, light theme for daylight. */
+:root{
+  --bg:#0a0c0f; --panel:#12161b; --panel2:#181d23; --line:#242b33; --track:#1d232a;
+  --fg:#e9eef3; --dim:#8794a1;
+  --accent:#ffb21e; --lean:#38bdf8; --rich:#ff8a3d; --ok:#34d399; --warn:#fbbf24; --crit:#ff4d5e;
+  --scrim:rgba(0,0,0,.55);
+  --f-ui:-apple-system,"SF Pro Text","Sukhumvit Set","Thonburi",system-ui,"Noto Sans Thai",sans-serif;
+  --f-num:ui-monospace,"SF Mono",Menlo,"Roboto Mono",monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#e8ecf0; --panel:#ffffff; --panel2:#f2f4f7; --line:#d3d9e0; --track:#dde2e8;
+    --fg:#0f1419; --dim:#5a6672;
+    --accent:#c97c00; --lean:#0277b6; --rich:#d9580a; --ok:#04855f; --warn:#a86b00; --crit:#d1243a;
+    --scrim:rgba(15,20,25,.35); color-scheme:light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#e8ecf0; --panel:#ffffff; --panel2:#f2f4f7; --line:#d3d9e0; --track:#dde2e8;
+  --fg:#0f1419; --dim:#5a6672;
+  --accent:#c97c00; --lean:#0277b6; --rich:#d9580a; --ok:#04855f; --warn:#a86b00; --crit:#d1243a;
+  --scrim:rgba(15,20,25,.35); color-scheme:light;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);-webkit-tap-highlight-color:transparent;touch-action:manipulation;overflow:hidden}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{height:100%;display:flex;flex-direction:column;gap:10px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:6px 8px}
+
+/* top bar */
+.bar{display:flex;align-items:center;gap:8px;min-height:40px}
+.brand{font-weight:800;letter-spacing:.04em;font-size:15px;margin-right:auto;white-space:nowrap}
+.brand b{color:var(--accent);font-family:var(--f-num);font-weight:700;margin-left:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);
+  border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.chip[data-s="on"] .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.chip[data-s="wait"] .dot{background:var(--warn)}
+.chip[data-s="err"] .dot{background:var(--crit)}
+.chip[data-s="demo"] .dot{background:var(--lean)}
+.hz{font-family:var(--f-num);font-size:12px;color:var(--dim);min-width:44px;text-align:right}
+.icon{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;cursor:pointer;flex:none}
+.icon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* shift lights */
+.leds{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+.leds i{height:10px;border-radius:3px;background:var(--track);transition:background .06s}
+.leds i.g{background:var(--ok)} .leds i.y{background:var(--warn)} .leds i.r{background:var(--crit)}
+.leds.flash i{background:var(--lean);animation:blink .12s steps(1) infinite}
+@keyframes blink{50%{opacity:.15}}
+
+/* main area */
+.main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.gauge{position:relative;flex:1 1 auto;min-height:200px;max-height:calc(min(100vw,560px)*0.86)}
+.gauge canvas{position:absolute;inset:0;width:100%;height:100%}
+.center{position:absolute;left:0;right:0;text-align:center;transform:translateY(-50%);pointer-events:none}
+.rpm{font-family:var(--f-num);font-weight:700;font-size:clamp(44px,15vw,76px);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.rpmu{font-size:12px;color:var(--dim);letter-spacing:.08em;margin-top:2px}
+.spd{margin-top:10px;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.spd b{font-size:28px;font-weight:700} .spd span{font-size:12px;color:var(--dim);margin-left:4px}
+.state{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:12px;color:var(--dim)}
+
+.side{display:flex;flex-direction:column;gap:10px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.o2head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lbl{font-size:12px;color:var(--dim);letter-spacing:.04em}
+.o2v{font-family:var(--f-num);font-weight:700;font-size:22px;font-variant-numeric:tabular-nums;margin-left:auto}
+.o2v small{font-size:12px;color:var(--dim);font-weight:400;margin-left:3px}
+.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.pill.lean{color:var(--lean);border-color:var(--lean)} .pill.rich{color:var(--rich);border-color:var(--rich)}
+.pill.cl{color:var(--ok);border-color:var(--ok)} .pill.ol{color:var(--warn);border-color:var(--warn)} .pill.flt{color:var(--crit);border-color:var(--crit)}
+.scale{position:relative;height:14px;border-radius:7px;margin-top:10px;
+  background:linear-gradient(90deg,var(--lean) 0%,var(--lean) 40%,var(--panel2) 45%,var(--rich) 50%,var(--rich) 100%);opacity:.9}
+.scale .mid{position:absolute;left:45%;top:-4px;bottom:-4px;width:2px;background:var(--fg);opacity:.6}
+.scale .mk{position:absolute;top:-5px;width:6px;height:24px;margin-left:-3px;border-radius:3px;background:var(--fg);box-shadow:0 0 0 2px var(--panel);transition:left .08s linear}
+.ticks{position:relative;height:14px;font-size:10px;color:var(--dim);font-family:var(--f-num);margin-top:4px}
+.ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.ticks .l{left:0;transform:none;font-family:var(--f-ui)} .ticks .r{right:0;left:auto;transform:none;font-family:var(--f-ui)}
+.spark{display:block;width:100%;height:44px;margin-top:8px}
+.trim{display:flex;align-items:center;gap:10px;margin-top:8px}
+.tbar{position:relative;flex:1;height:8px;border-radius:4px;background:var(--track)}
+.tbar .z{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--dim)}
+.tbar .fill{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--accent)}
+.tval{font-family:var(--f-num);font-size:14px;min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}
+.tile .v{font-family:var(--f-num);font-weight:700;font-size:22px;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}
+.tile .v small{font-size:11px;color:var(--dim);font-weight:400;margin-left:2px}
+.tile .mm{font-size:10px;color:var(--dim);font-family:var(--f-num);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.warn .v{color:var(--warn)} .tile.crit .v{color:var(--crit)}
+
+.actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:11px 8px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#111}
+.btn.rec{color:var(--crit);border-color:var(--crit)}
+.btn:disabled{opacity:.4}
+.stale .gauge,.stale .side .panel,.stale .tiles{opacity:.45}
+
+@media (orientation: landscape) and (max-height:600px){
+  .app{gap:6px}
+  .main{flex-direction:row;justify-content:flex-start}
+  .gauge{flex:1.1;min-height:0;max-height:none}
+  .side{flex:1;overflow-y:auto;gap:8px}
+  .panel{padding:10px}
+  .spark{height:28px;margin-top:6px}
+  .tiles{gap:6px}
+  .tile{padding:6px 10px}
+  .tile .v{font-size:18px}
+  .tile .mm{display:none}
+  .btn{padding:8px}
+}
+
+/* sheets */
+.scrim{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{width:100%;max-width:520px;max-height:88%;overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;
+  padding:18px max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px}
+.sheet h2{margin:0;font-size:18px;text-wrap:balance}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+.opt b{font-size:16px} .opt span{font-size:12px;color:var(--dim);line-height:1.4}
+.opt svg{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.opt.demo{grid-column:1/-1;flex-direction:row;align-items:center;gap:10px}
+.note{font-size:12.5px;line-height:1.5;color:var(--dim);background:var(--panel2);border-radius:10px;padding:10px 12px}
+.note b{color:var(--fg)} .note.bad{color:var(--fg);border:1px solid var(--crit)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:12px;color:var(--dim)}
+.field input,.field select{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:calc(100% - 32px);
+  background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:13px;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="app" id="app">
+  <header class="bar">
+    <div class="brand">FORZA<b>350</b></div>
+    <button class="chip" id="connChip" data-s="off" aria-label="การเชื่อมต่อ"><span class="dot"></span><span id="connText">ยังไม่เชื่อมต่อ</span></button>
+    <span class="hz" id="hz">— Hz</span>
+    <button class="icon" id="themeBtn" aria-label="สลับธีม"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
+    <button class="icon" id="setBtn" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
+  </header>
+
+  <div class="leds" id="leds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <div class="main">
+    <section class="gauge" id="gaugeBox">
+      <canvas id="gauge" aria-label="รอบเครื่อง"></canvas>
+      <div class="center" id="center">
+        <div class="rpm" id="rpm">0</div>
+        <div class="rpmu">รอบ/นาที</div>
+        <div class="spd"><b id="spd">0</b><span>km/h</span></div>
+      </div>
+      <div class="state" id="ecuState">กด “ยังไม่เชื่อมต่อ” เพื่อเริ่ม</div>
+    </section>
+
+    <div class="side">
+      <section class="panel" aria-label="เซนเซอร์ O2">
+        <div class="o2head">
+          <span class="lbl">เซนเซอร์ O2</span>
+          <span class="pill" id="o2State">—</span>
+          <span class="pill" id="clState">—</span>
+          <span class="o2v"><span id="o2v">0.00</span><small>V</small></span>
+        </div>
+        <div class="scale"><div class="mid"></div><div class="mk" id="o2mk" style="left:0%"></div></div>
+        <div class="ticks"><span class="l">บาง</span><span style="left:20%">0.2</span><span style="left:45%">0.45</span><span style="left:70%">0.7</span><span class="r">หนา</span></div>
+        <canvas class="spark" id="spark" aria-label="กราฟ O2 ย้อนหลัง 10 วินาที"></canvas>
+        <div class="trim">
+          <span class="lbl">ชดเชยน้ำมัน</span>
+          <div class="tbar"><div class="z"></div><div class="fill" id="trimFill"></div></div>
+          <span class="tval" id="trimV">0.0%</span>
+        </div>
+      </section>
+
+      <section class="tiles">
+        <div class="tile" id="tEct"><div class="lbl">น้ำหล่อเย็น</div><div class="v"><span id="ect">—</span><small>°C</small></div><div class="mm" id="ectMM">สูงสุด —</div></div>
+        <div class="tile" id="tIat"><div class="lbl">อากาศเข้า</div><div class="v"><span id="iat">—</span><small>°C</small></div><div class="mm" id="iatMM">สูงสุด —</div></div>
+        <div class="tile" id="tMap"><div class="lbl">ไอดี MAP</div><div class="v"><span id="map">—</span><small>kPa</small></div><div class="mm" id="mapMM">ต่ำสุด —</div></div>
+        <div class="tile" id="tTps"><div class="lbl">คันเร่ง</div><div class="v"><span id="tps">—</span><small>%</small></div><div class="mm" id="tpsMM">— V</div></div>
+        <div class="tile" id="tBat"><div class="lbl">แบตเตอรี่</div><div class="v"><span id="bat">—</span><small>V</small></div><div class="mm" id="batMM">ต่ำสุด —</div></div>
+        <div class="tile" id="tPk"><div class="lbl">รอบสูงสุด</div><div class="v"><span id="pk">—</span></div><div class="mm" id="pkS">ความเร็ว —</div></div>
+      </section>
+
+      <section class="actions">
+        <button class="btn" id="recBtn">บันทึก</button>
+        <button class="btn" id="expBtn" disabled>ส่งออก CSV</button>
+        <button class="btn" id="rstBtn">ล้างค่าสูงสุด</button>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="connSheet" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="connTitle">
+    <h2 id="connTitle">เชื่อมต่อกับ ESP32</h2>
+    <div class="opts">
+      <button class="opt" id="optWifi">
+        <svg viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1.2"/></svg>
+        <b>Wi-Fi</b><span>ต่อ Wi-Fi “FORZA-DASH” แล้วเปิด 192.168.4.1 ใน Safari</span>
+      </button>
+      <button class="opt" id="optBle">
+        <svg viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>
+        <b>บลูทูธ</b><span>ใช้ในแอป Bluefy มือถือยังใช้เน็ตได้ตามปกติ</span>
+      </button>
+      <button class="opt demo" id="optDemo">
+        <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        <div><b>โหมดจำลอง</b><br><span>ดูหน้าจอด้วยข้อมูลสมมติ ไม่ต้องต่อรถ</span></div>
+      </button>
+    </div>
+    <div class="note" id="connNote"></div>
+    <button class="btn" id="discBtn" hidden>ตัดการเชื่อมต่อ</button>
+    <button class="btn" id="connClose">ปิด</button>
+  </div>
+</div>
+
+<div class="scrim" id="setSheet" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="setTitle">
+    <h2 id="setTitle">ตั้งค่า</h2>
+    <div class="field"><label for="cfgHost">IP ของ ESP32 (โหมด Wi-Fi)</label><input id="cfgHost" inputmode="decimal" autocomplete="off"></div>
+    <div class="row2">
+      <div class="field"><label for="cfgShift">ไฟเตือนเปลี่ยนเกียร์ (รอบ)</label><input id="cfgShift" type="number" inputmode="numeric" step="100"></div>
+      <div class="field"><label for="cfgRed">เรดไลน์ (รอบ)</label><input id="cfgRed" type="number" inputmode="numeric" step="100"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="cfgEct">เตือนน้ำร้อนเกิน (°C)</label><input id="cfgEct" type="number" inputmode="numeric"></div>
+      <div class="field"><label for="cfgTheme">ธีม</label><select id="cfgTheme"><option value="auto">ตามระบบ</option><option value="dark">มืด</option><option value="light">สว่าง</option></select></div>
+    </div>
+    <div class="note">หน้าจอจะไม่ดับเองระหว่างเชื่อมต่อ ถ้าเครื่องรองรับ<br>เซนเซอร์ O2 ของ Forza เป็นแบบ narrowband บอกได้แค่หนาหรือบาง ไม่ใช่ค่า AFR จริง</div>
+    <button class="btn primary" id="setSave">บันทึกการตั้งค่า</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+'use strict';
+var NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+var RPM_MAX=10000;
+var $=function(id){return document.getElementById(id);};
+
+/* ---------- settings ---------- */
+var cfg={host:'192.168.4.1',shift:8000,red:9000,ect:105,theme:'auto'};
+try{var sv=JSON.parse(localStorage.getItem('fzdash')||'{}');for(var k in sv)if(k in cfg)cfg[k]=sv[k];}catch(e){}
+function saveCfg(){try{localStorage.setItem('fzdash',JSON.stringify(cfg));}catch(e){}}
+function applyTheme(){
+  if(cfg.theme==='auto')document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme',cfg.theme);
+  readColors();
+}
+
+/* ---------- state ---------- */
+var S={mode:null,ws:null,dev:null,demoTimer:null,retry:null,lastRx:0,frames:0,hz:0,ok:false,
+  d:{r:0,s:0,e:null,i:null,m:null,t:null,tv:null,b:null,o:0,f:0,cl:0},
+  pk:{r:0,s:0,e:null,i:null,mMin:null,bMin:null},
+  hist:[], rec:false, log:[], recT0:0, wake:null, lineBuf:''};
+
+/* ---------- colors from tokens ---------- */
+var C={};
+function readColors(){
+  var cs=getComputedStyle(document.documentElement);
+  ['track','fg','dim','accent','lean','rich','ok','warn','crit','line','panel','f-num','f-ui'].forEach(function(n){C[n]=cs.getPropertyValue('--'+n).trim();});
+}
+
+/* ---------- toast ---------- */
+var toastT;
+function toast(msg,ms){var t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},ms||2600);}
+
+/* ---------- connection status ---------- */
+function setConn(state,text){$('connChip').dataset.s=state;$('connText').textContent=text;}
+
+function disconnect(silent){
+  clearTimeout(S.retry);S.retry=null;
+  var m=S.mode;S.mode=null;
+  if(S.ws){try{S.ws.onclose=null;S.ws.close();}catch(e){}S.ws=null;}
+  if(S.dev){try{S.dev.removeEventListener('gattserverdisconnected',onBleGone);if(S.dev.gatt.connected)S.dev.gatt.disconnect();}catch(e){}S.dev=null;}
+  if(S.demoTimer){clearInterval(S.demoTimer);S.demoTimer=null;}
+  releaseWake();
+  setConn('off','ยังไม่เชื่อมต่อ');
+  $('ecuState').textContent='กด “ยังไม่เชื่อมต่อ” เพื่อเริ่ม';
+  if(m&&!silent)toast('ตัดการเชื่อมต่อแล้ว');
+}
+
+/* ---------- Wi-Fi (WebSocket) ---------- */
+function connectWifi(){
+  disconnect(true);
+  if(location.protocol==='https:'){
+    showNote('bad','หน้านี้เปิดผ่าน https จึงต่อ Wi-Fi ไม่ได้ ให้ต่อ Wi-Fi “FORZA-DASH” แล้วเปิด <b>http://'+cfg.host+'</b> ใน Safari แทน');
+    return;
+  }
+  S.mode='wifi';openWs();requestWake();closeSheets();
+}
+function openWs(){
+  if(S.mode!=='wifi')return;
+  setConn('wait','กำลังต่อ Wi-Fi…');
+  var ws;
+  try{ws=new WebSocket('ws://'+cfg.host+':81/');}catch(e){wsFail();return;}
+  S.ws=ws;
+  ws.onopen=function(){setConn('on','Wi-Fi');};
+  ws.onmessage=function(ev){onText(String(ev.data));};
+  ws.onerror=function(){};
+  ws.onclose=function(){S.ws=null;wsFail();};
+}
+function wsFail(){
+  if(S.mode!=='wifi')return;
+  setConn('err','Wi-Fi หลุด กำลังลองใหม่');
+  S.retry=setTimeout(openWs,2000);
+}
+
+/* ---------- Bluetooth (Web Bluetooth via Bluefy) ---------- */
+function connectBle(){
+  if(!navigator.bluetooth){
+    showNote('bad','เบราว์เซอร์นี้ไม่มีบลูทูธสำหรับเว็บ (Safari/Chrome บน iPhone ไม่รองรับ) ให้ติดตั้งแอป <b>Bluefy</b> จาก App Store แล้วเปิดหน้านี้ผ่านลิงก์ https ใน Bluefy');
+    return;
+  }
+  disconnect(true);
+  S.mode='ble';setConn('wait','กำลังค้นหา…');
+  navigator.bluetooth.requestDevice({filters:[{services:[NUS]},{namePrefix:'FZ'}],optionalServices:[NUS]})
+  .then(function(dev){S.dev=dev;dev.addEventListener('gattserverdisconnected',onBleGone);closeSheets();requestWake();return bleOpen();})
+  .catch(function(e){
+    if(S.mode==='ble'){S.mode=null;setConn('off','ยังไม่เชื่อมต่อ');}
+    if(e&&e.name==='NotFoundError')toast('ยกเลิกการเลือกอุปกรณ์');
+    else toast('ต่อบลูทูธไม่ได้: '+(e&&e.message?e.message:e));
+  });
+}
+function bleOpen(){
+  if(!S.dev||S.mode!=='ble')return;
+  setConn('wait','กำลังต่อบลูทูธ…');
+  return S.dev.gatt.connect()
+  .then(function(srv){return srv.getPrimaryService(NUS);})
+  .then(function(svc){return svc.getCharacteristic(NUS_TX);})
+  .then(function(ch){ch.addEventListener('characteristicvaluechanged',function(ev){onText(new TextDecoder().decode(ev.target.value));});return ch.startNotifications();})
+  .then(function(){setConn('on','บลูทูธ');S.lineBuf='';})
+  .catch(function(){onBleGone();});
+}
+function onBleGone(){
+  if(S.mode!=='ble')return;
+  setConn('err','บลูทูธหลุด กำลังลองใหม่');
+  clearTimeout(S.retry);S.retry=setTimeout(bleOpen,1500);
+}
+
+/* ---------- Demo ---------- */
+function connectDemo(){
+  disconnect(true);S.mode='demo';setConn('demo','โหมดจำลอง');closeSheets();
+  var t0=performance.now(),o2=0.5,o2dir=1,spd=0,tr=2;
+  S.demoTimer=setInterval(function(){
+    var t=((performance.now()-t0)/1000)%14, d={};
+    var rpm,map,tps,cl,o;
+    if(t<6){rpm=1500+Math.sin(t*9)*45;map=36+Math.sin(t*23)*6;tps=0;cl=2;}
+    else if(t<8){var k=(t-6)/2;rpm=1500+k*6200;map=48+k*30;tps=8+k*30;cl=4;}
+    else if(t<8.6){rpm=7700-(t-8)*800;map=70;tps=38;cl=4;}
+    else if(t<11){var q=(t-8.6)/2.4;rpm=7200-q*5500;map=22;tps=0;cl=4;}
+    else {rpm=1550+Math.sin(t*9)*50;map=37;tps=0;cl=2;}
+    if(cl===2){o2+=o2dir*0.09;if(o2>0.78){o2dir=-1;}if(o2<0.12){o2dir=1;}tr+=(o2>0.45?-0.12:0.12);tr=Math.max(-6,Math.min(8,tr));o=o2;}
+    else if(tps>5){o=0.82+Math.random()*0.04;}
+    else {o=0.04+Math.random()*0.02;}
+    var target=rpm>2600?(rpm-2600)/80:0;spd+=(target-spd)*(target>spd?0.08:0.015);
+    d.r=Math.round(rpm);d.s=Math.round(spd);d.e=86;d.i=34;d.m=Math.round(map);d.t=Math.round(tps);d.tv=Math.round(76+tps*3.5);
+    d.b=141;d.o=Math.round(o*1000);d.f=cl===2?Math.round(tr*10):0;d.cl=cl;d.hz=12;d.ok=1;
+    onFrame(d);
+  },80);
+}
+
+/* ---------- incoming data ---------- */
+function onText(txt){
+  S.lineBuf+=txt;
+  var i;
+  while((i=S.lineBuf.indexOf('\n'))>=0){
+    var line=S.lineBuf.slice(0,i).trim();S.lineBuf=S.lineBuf.slice(i+1);
+    if(!line)continue;
+    try{onFrame(JSON.parse(line));}catch(e){}
+  }
+  if(S.lineBuf.length>600)S.lineBuf='';
+  if(S.lineBuf.charAt(0)!=='{'&&S.lineBuf.length&&S.lineBuf.indexOf('{')<0)S.lineBuf='';
+}
+function onFrame(d){
+  S.lastRx=performance.now();S.frames++;
+  S.ok=d.ok!==0;
+  if(typeof d.hz==='number')S.hz=d.hz;
+  if(!S.ok){$('ecuState').textContent='ต่อ ESP32 แล้ว แต่ยังไม่ได้ข้อมูลจาก ECU (บิดกุญแจ ON)';return;}
+  for(var k in S.d)if(k in d)S.d[k]=d[k];
+  var x=S.d,p=S.pk;
+  if(x.r>p.r)p.r=x.r; if(x.s>p.s)p.s=x.s;
+  if(x.e!=null&&(p.e==null||x.e>p.e))p.e=x.e;
+  if(x.i!=null&&(p.i==null||x.i>p.i))p.i=x.i;
+  if(x.m!=null&&x.r>500&&(p.mMin==null||x.m<p.mMin))p.mMin=x.m;
+  if(x.b!=null&&x.r>500&&(p.bMin==null||x.b<p.bMin))p.bMin=x.b;
+  S.hist.push([S.lastRx,x.o]);
+  while(S.hist.length&&S.lastRx-S.hist[0][0]>10000)S.hist.shift();
+  if(S.rec){
+    S.log.push([((S.lastRx-S.recT0)/1000).toFixed(2),x.r,x.s,x.e,x.i,x.m,x.t,x.tv!=null?(x.tv/100).toFixed(2):'',x.b!=null?(x.b/10).toFixed(1):'',(x.o/1000).toFixed(3),(x.f/10).toFixed(1),x.cl]);
+    if(S.log.length%50===0)$('recBtn').textContent='หยุด ('+S.log.length+')';
+  }
+}
+
+/* ---------- gauge ---------- */
+var gctx=$('gauge').getContext('2d'),sctx=$('spark').getContext('2d'),gGeom=null;
+function fit(c,ctx){
+  var dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+  ctx.setTransform(dpr,0,0,dpr,0,0);return [w,h];
+}
+function drawGauge(rpm){
+  var c=$('gauge'),wh=fit(c,gctx),w=wh[0],h=wh[1],ctx=gctx;
+  ctx.clearRect(0,0,w,h);
+  var lw=Math.max(12,Math.min(22,w*0.05));
+  var R=Math.min(w/2-lw,(h-lw-22)/1.72);
+  if(R<40)return;
+  var cx=w/2,cy=lw/2+R+6,a0=Math.PI*0.75,sw=Math.PI*1.5;
+  if(!gGeom||gGeom.cy!==cy){gGeom={cy:cy};$('center').style.top=(cy+4)+'px';}
+  var ang=function(v){return a0+sw*Math.max(0,Math.min(1,v/RPM_MAX));};
+  ctx.lineCap='butt';
+  ctx.lineWidth=lw;ctx.strokeStyle=C.track;ctx.beginPath();ctx.arc(cx,cy,R,a0,a0+sw);ctx.stroke();
+  ctx.globalAlpha=0.35;ctx.strokeStyle=C.crit;ctx.beginPath();ctx.arc(cx,cy,R,ang(cfg.red),a0+sw);ctx.stroke();ctx.globalAlpha=1;
+  var col=rpm>=cfg.shift?C.crit:(rpm>=cfg.shift-1500?C.warn:C.accent);
+  if(rpm>30){ctx.strokeStyle=col;ctx.beginPath();ctx.arc(cx,cy,R,a0,ang(rpm));ctx.stroke();}
+  var ri=R-lw/2-4;
+  ctx.fillStyle=C.dim;ctx.strokeStyle=C.dim;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='600 '+Math.round(Math.max(11,R*0.09))+'px '+C['f-num'];
+  for(var v=0;v<=RPM_MAX;v+=500){
+    var a=ang(v),major=v%1000===0,len=major?10:5;
+    ctx.lineWidth=major?2:1;
+    ctx.globalAlpha=v>=cfg.red?1:0.8;
+    ctx.strokeStyle=v>=cfg.red?C.crit:C.dim;
+    ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*ri,cy+Math.sin(a)*ri);ctx.lineTo(cx+Math.cos(a)*(ri-len),cy+Math.sin(a)*(ri-len));ctx.stroke();
+    if(major){ctx.fillStyle=v>=cfg.red?C.crit:C.dim;var rl=ri-len-R*0.1;ctx.fillText(String(v/1000),cx+Math.cos(a)*rl,cy+Math.sin(a)*rl);}
+  }
+  ctx.globalAlpha=1;
+  ctx.fillStyle=C.dim;ctx.font='500 11px '+C['f-ui'];
+  ctx.fillText('×1000',cx,cy+R*0.62);
+}
+function drawSpark(){
+  var c=$('spark'),wh=fit(c,sctx),w=wh[0],h=wh[1],ctx=sctx,now=performance.now();
+  ctx.clearRect(0,0,w,h);
+  var y=function(v){return h-2-(Math.min(1000,Math.max(0,v))/1000)*(h-4);};
+  ctx.strokeStyle=C.line;ctx.lineWidth=1;ctx.setLineDash([3,4]);
+  ctx.beginPath();ctx.moveTo(0,y(450));ctx.lineTo(w,y(450));ctx.stroke();ctx.setLineDash([]);
+  if(S.hist.length<2)return;
+  ctx.lineWidth=2;ctx.lineJoin='round';
+  for(var i=1;i<S.hist.length;i++){
+    var p0=S.hist[i-1],p1=S.hist[i];
+    var x0=w-(now-p0[0])/10000*w,x1=w-(now-p1[0])/10000*w;
+    ctx.strokeStyle=p1[1]>=450?C.rich:C.lean;
+    ctx.beginPath();ctx.moveTo(x0,y(p0[1]));ctx.lineTo(x1,y(p1[1]));ctx.stroke();
+  }
+}
+
+/* ---------- render loop ---------- */
+var leds=[].slice.call($('leds').children);
+function txt(id,v){var e=$(id);if(e.textContent!==v)e.textContent=v;}
+function render(){
+  var now=performance.now(),x=S.d,live=S.mode&&now-S.lastRx<1500;
+  document.getElementById('app').classList.toggle('stale',!!S.mode&&!live);
+  if(S.mode&&!live&&S.frames)txt('ecuState','ไม่มีข้อมูลเข้ามา');
+  else if(live&&S.ok)txt('ecuState',S.mode==='demo'?'ข้อมูลสมมติ':'');
+  txt('hz',S.mode&&live?(S.hz+' Hz'):'— Hz');
+
+  var rpm=x.r||0;
+  drawGauge(rpm);drawSpark();
+  txt('rpm',String(rpm));txt('spd',String(x.s||0));
+
+  var lo=cfg.shift-2000,n=rpm<=lo?0:Math.min(10,Math.ceil((rpm-lo)/200));
+  $('leds').classList.toggle('flash',rpm>=cfg.shift);
+  for(var i=0;i<10;i++){var cls=i<n?(i<5?'g':(i<8?'y':'r')):'';if(leds[i].className!==cls)leds[i].className=cls;}
+
+  var o=x.o||0;
+  txt('o2v',(o/1000).toFixed(2));
+  $('o2mk').style.left=Math.min(100,o/10)+'%';
+  var os=$('o2State');
+  if(!live){os.className='pill';txt('o2State','—');}
+  else if(o>=450){os.className='pill rich';txt('o2State','หนา');}
+  else {os.className='pill lean';txt('o2State','บาง');}
+  var cl=x.cl,ce=$('clState');
+  if(!live||!cl){ce.className='pill';txt('clState','—');}
+  else if(cl&2){ce.className='pill cl';txt('clState','ทำงานตาม O2');}
+  else if(cl&1){ce.className='pill ol';txt('clState','เครื่องยังเย็น');}
+  else if(cl&4){ce.className='pill ol';txt('clState','โหลดหนัก/ตัดน้ำมัน');}
+  else {ce.className='pill flt';txt('clState','ระบบผิดปกติ');}
+
+  var f=(x.f||0)/10,fc=Math.max(-25,Math.min(25,f)),fill=$('trimFill');
+  fill.style.left=(fc<0?50+fc*2:50)+'%';fill.style.width=Math.abs(fc*2)+'%';
+  txt('trimV',(f>0?'+':'')+f.toFixed(1)+'%');
+
+  var p=S.pk;
+  txt('ect',x.e==null?'—':String(x.e));txt('ectMM','สูงสุด '+(p.e==null?'—':p.e));
+  $('tEct').className='tile'+(x.e!=null&&x.e>=cfg.ect?' crit':(x.e!=null&&x.e>=cfg.ect-8?' warn':''));
+  txt('iat',x.i==null?'—':String(x.i));txt('iatMM','สูงสุด '+(p.i==null?'—':p.i));
+  txt('map',x.m==null?'—':String(x.m));txt('mapMM','ต่ำสุด '+(p.mMin==null?'—':p.mMin));
+  txt('tps',x.t==null?'—':String(x.t));txt('tpsMM',x.tv==null?'— V':(x.tv/100).toFixed(2)+' V');
+  txt('bat',x.b==null?'—':(x.b/10).toFixed(1));txt('batMM','ต่ำสุด '+(p.bMin==null?'—':(p.bMin/10).toFixed(1)));
+  $('tBat').className='tile'+(x.b!=null&&x.r>500&&(x.b<125||x.b>152)?' warn':'');
+  txt('pk',p.r?String(p.r):'—');txt('pkS','ความเร็ว '+(p.s?p.s+' km/h':'—'));
+  requestAnimationFrame(render);
+}
+
+/* ---------- recording ---------- */
+$('recBtn').addEventListener('click',function(){
+  if(!S.rec){S.rec=true;S.log=[];S.recT0=performance.now();this.classList.add('rec');this.textContent='หยุด (0)';$('expBtn').disabled=true;toast('เริ่มบันทึก');}
+  else{S.rec=false;this.classList.remove('rec');this.textContent='บันทึก';$('expBtn').disabled=!S.log.length;toast('บันทึกแล้ว '+S.log.length+' แถว');}
+});
+$('expBtn').addEventListener('click',function(){
+  if(!S.log.length)return;
+  var head='time_s,rpm,speed_kmh,ect_c,iat_c,map_kpa,tps_pct,tps_v,battery_v,o2_v,stft_pct,fuel_status';
+  var csv=head+'\n'+S.log.map(function(r){return r.join(',');}).join('\n');
+  var d=new Date(),pad=function(n){return (n<10?'0':'')+n;};
+  var name='forza_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+'.csv';
+  var blob=new Blob([csv],{type:'text/csv'});
+  try{
+    var file=new File([blob],name,{type:'text/csv'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(function(){});return;}
+  }catch(e){}
+  try{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},2000);}
+  catch(e){toast('ส่งออกไฟล์ไม่ได้ในหน้านี้');}
+});
+$('rstBtn').addEventListener('click',function(){S.pk={r:0,s:0,e:null,i:null,mMin:null,bMin:null};toast('ล้างค่าสูงสุดแล้ว');});
+
+/* ---------- wake lock ---------- */
+function requestWake(){
+  if(!('wakeLock' in navigator))return;
+  navigator.wakeLock.request('screen').then(function(l){S.wake=l;}).catch(function(){});
+}
+function releaseWake(){if(S.wake){try{S.wake.release();}catch(e){}S.wake=null;}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&S.mode&&!S.wake)requestWake();});
+
+/* ---------- sheets ---------- */
+function showNote(kind,html){var n=$('connNote');n.className='note'+(kind==='bad'?' bad':'');n.innerHTML=html;openConn(true);}
+function defaultNote(){
+  var https=location.protocol==='https:',bt=!!navigator.bluetooth;
+  var s='';
+  if(https)s='เปิดจาก https: ใช้ได้เฉพาะ<b>บลูทูธ</b>'+(bt?'':' (ต้องเปิดในแอป Bluefy)');
+  else if(location.protocol==='http:')s='เปิดจาก ESP32: ใช้ <b>Wi-Fi</b> ได้ทันที'+(bt?' หรือบลูทูธ':'');
+  else s='Wi-Fi: ต่อ Wi-Fi “FORZA-DASH” แล้วเปิด <b>http://'+cfg.host+'</b><br>บลูทูธ: เปิดหน้านี้จากลิงก์ https ในแอป Bluefy';
+  return s;
+}
+function openConn(keepNote){
+  if(!keepNote){var n=$('connNote');n.className='note';n.innerHTML=defaultNote();}
+  $('discBtn').hidden=!S.mode;$('connSheet').hidden=false;
+}
+function closeSheets(){$('connSheet').hidden=true;$('setSheet').hidden=true;}
+$('connChip').addEventListener('click',function(){openConn(false);});
+$('connClose').addEventListener('click',closeSheets);
+$('discBtn').addEventListener('click',function(){disconnect();closeSheets();});
+$('optWifi').addEventListener('click',connectWifi);
+$('optBle').addEventListener('click',connectBle);
+$('optDemo').addEventListener('click',connectDemo);
+['connSheet','setSheet'].forEach(function(id){$(id).addEventListener('click',function(e){if(e.target===this)closeSheets();});});
+
+$('setBtn').addEventListener('click',function(){
+  $('cfgHost').value=cfg.host;$('cfgShift').value=cfg.shift;$('cfgRed').value=cfg.red;$('cfgEct').value=cfg.ect;$('cfgTheme').value=cfg.theme;
+  $('setSheet').hidden=false;
+});
+$('setSave').addEventListener('click',function(){
+  var h=$('cfgHost').value.trim();if(h)cfg.host=h;
+  var sh=parseInt($('cfgShift').value,10),rd=parseInt($('cfgRed').value,10),ec=parseInt($('cfgEct').value,10);
+  if(sh>=2000&&sh<=12000)cfg.shift=sh; if(rd>=2000&&rd<=12000)cfg.red=rd; if(ec>=60&&ec<=130)cfg.ect=ec;
+  cfg.theme=$('cfgTheme').value;saveCfg();applyTheme();closeSheets();toast('บันทึกการตั้งค่าแล้ว');
+});
+$('themeBtn').addEventListener('click',function(){
+  var dark=cfg.theme==='dark'||(cfg.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  cfg.theme=dark?'light':'dark';saveCfg();applyTheme();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors);
+
+/* ---------- start ---------- */
+applyTheme();
+requestAnimationFrame(render);
+var embedded=false;try{embedded=window.self!==window.top;}catch(e){embedded=true;}
+if(location.protocol==='http:'&&/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)){cfg.host=location.hostname;connectWifi();}
+else if(embedded){connectDemo();}
+else{openConn(false);}
+})();
+</script>
+
+</body>
+</html>
